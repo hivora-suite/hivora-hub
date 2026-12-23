@@ -15,6 +15,8 @@ export const en: Record<MessageKey, string> = {
   "error.generic": "Something went wrong: {message}",
   "error.insufficient_role": "Your role does not allow this action.",
   "error.invalid_credentials": "Wrong username or password.",
+  "error.username_taken": "This username is already taken.",
+  "error.email_taken": "This email is already used by an account.",
   "error.last_admin": "At least one active administrator must remain.",
   "error.not_authenticated": "Session expired, please sign in again.",
   "error.not_found": "Not found.",

@@ -20,6 +20,8 @@ import { authMessage, useAuth } from "@/hooks/useAuth";
 import type { SiteDiagram as Diagram, DiagramVersion } from "@/types/org";
 
 // Hivora Sketch (Excalidraw + network equipment, vendor/) touches `window` at import time: client-only.
+// The editor's fonts, served by the hub (Dockerfile) rather than by an outside site.
+if (typeof window !== "undefined") (window as { EXCALIDRAW_ASSET_PATH?: string }).EXCALIDRAW_ASSET_PATH = "/";
 const HivoraSketch = dynamic(() => import("hivora-sketch").then((m) => m.HivoraSketch), { ssr: false });
 const SketchPreview = dynamic(() => import("hivora-sketch").then((m) => m.SketchPreview), { ssr: false });
 

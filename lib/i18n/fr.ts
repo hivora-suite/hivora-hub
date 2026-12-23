@@ -14,6 +14,8 @@ export const fr = {
   "error.generic": "Une erreur est survenue : {message}",
   "error.insufficient_role": "Votre rôle ne permet pas cette action.",
   "error.invalid_credentials": "Identifiant ou mot de passe incorrect.",
+  "error.username_taken": "Ce nom d'utilisateur est déjà pris.",
+  "error.email_taken": "Cet email est déjà utilisé par un compte.",
   "error.last_admin": "Il doit rester au moins un administrateur actif.",
   "error.not_authenticated": "Session expirée, reconnectez-vous.",
   "error.not_found": "Introuvable.",

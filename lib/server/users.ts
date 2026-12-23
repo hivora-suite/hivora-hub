@@ -57,9 +57,11 @@ export async function createUser(usernameIn: string, role: string, temporary: st
   if (db().prepare("SELECT 1 FROM user WHERE username = ?").get(username)) {
     throw new UserError(409, "username_taken", "username already taken");
   }
+  const mail = email?.trim() || null;
+  if (mail && db().prepare("SELECT 1 FROM user WHERE email = ?").get(mail)) throw new UserError(409, "email_taken", "email already used by an account");
   const info = db()
     .prepare("INSERT INTO user (username, email, password_hash, role, must_change_password, created_at) VALUES (?, ?, ?, ?, 1, ?)")
-    .run(username, email?.trim() || null, hashPassword(temporary), role, Date.now());
+    .run(username, mail, hashPassword(temporary), role, Date.now());
   return userOut(found(Number(info.lastInsertRowid)));
 }
 

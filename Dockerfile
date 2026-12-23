@@ -12,6 +12,8 @@ COPY vendor ./vendor
 # No install scripts: native modules ship prebuilt binaries (and no third-party code runs here).
 RUN npm ci --no-audit --no-fund --ignore-scripts
 COPY . .
+# Fonts of the diagram editor, served by the hub (else fetched from an outside site)
+RUN mkdir -p public && cp -r node_modules/@excalidraw/excalidraw/dist/prod/fonts public/fonts
 RUN npm run build
 
 # --- runtime --------------------------------------------------------------------
@@ -19,6 +21,7 @@ FROM node:24-alpine@sha256:deb5d6677935319519001805859a80efb24b45a7e9e291f574809
 WORKDIR /app
 COPY --from=build /src/.next/standalone ./
 COPY --from=build /src/.next/static ./.next/static
+COPY --from=build /src/public ./public
 # CLI (docker exec [-it] hivora-hub hivora-hub <command>) and the client-address preload
 COPY scripts/cli.mjs scripts/client-ip.mjs ./scripts/
 COPY lib/server/schema.mjs lib/server/vault.mjs ./lib/server/

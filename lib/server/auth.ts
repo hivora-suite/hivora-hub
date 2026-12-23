@@ -122,7 +122,6 @@ function throttleKeys(req: NextRequest, username: string) {
 }
 
 // --- TOTP -----------------------------------------------------------------------
-const usedStep = new Map<number, number>(); // ponytail: in memory; a restart reopens at most the 90 s window
 
 export function totpEnroll(user: UserRow): { secret: string; uri: string } {
   const secret = authenticator.generateSecret();
@@ -136,9 +135,8 @@ export function totpAccept(user: UserRow, code: string): boolean {
   const delta = authenticator.checkDelta(code, open(user.totp_sealed, `totp:${user.id}`));
   if (delta === null) return false;
   const step = Math.floor(Date.now() / 30_000) + delta;
-  if (step <= (usedStep.get(user.id) ?? -1)) return false;
-  usedStep.set(user.id, step);
-  return true;
+  // Checked and stored in one statement.
+  return db().prepare("UPDATE user SET totp_last_step = ? WHERE id = ? AND (totp_last_step IS NULL OR totp_last_step < ?)").run(step, user.id, step).changes === 1;
 }
 
 /** A TOTP code, or a recovery code (then used up). */

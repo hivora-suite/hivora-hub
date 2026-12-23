@@ -3,15 +3,15 @@ import Parser from "rss-parser";
 import { guard } from "@/lib/server/auth";
 import { fail } from "@/lib/server/http";
 import { audit } from "@/lib/server/audit";
-import { download } from "@/lib/server/outbound";
+import { downloadPublic } from "@/lib/server/outbound";
 
 // Browsers can't fetch most feeds (CORS): the server fetches + parses, the browser stores in Dexie.
-// ponytail: authenticated users may point this at internal URLs (SSRF); add an allow/deny list if the hub gets untrusted users.
+// Public internet only (lib/server/outbound.ts): never this machine nor its network.
 const parser = new Parser();
 const MAX_BYTES = 5 * 1024 * 1024; // RAM sobriety: a feed larger than this is refused
 
 /** The feed, with bare "&" repaired (common in real feeds, invalid XML). */
-const fetchFeed = async (url: string) => (await download(url, { maxBytes: MAX_BYTES })).replace(/&(?!#\d+;|#x[\da-f]+;|[a-z][\w.-]*;)/gi, "&amp;");
+const fetchFeed = async (url: string) => (await downloadPublic(url, { maxBytes: MAX_BYTES })).replace(/&(?!#\d+;|#x[\da-f]+;|[a-z][\w.-]*;)/gi, "&amp;");
 
 export async function GET(req: NextRequest) {
   const p = await guard(req);

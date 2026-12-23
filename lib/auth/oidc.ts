@@ -40,7 +40,7 @@ export async function startLogin(): Promise<{ url: string; state: string; nonce:
   return { url, state, nonce, codeVerifier };
 }
 
-/** Exchange the code, then find the hub account: linked by subject, else by email (then linked).
+/** Exchange the code, then find the hub account: linked by subject, else by an email the provider says it verified (then linked).
  *  Never creates an account: admins create them (Hivora Panel policy). Throws "no_account". */
 export async function finishLogin(params: Record<string, string>, checks: { state: string; nonce: string; codeVerifier: string }): Promise<UserRow> {
   const c = await getClient();
@@ -52,7 +52,7 @@ export async function finishLogin(params: Record<string, string>, checks: { stat
   const claims = tokenSet.claims();
   const rows = db();
   let user = rows.prepare("SELECT * FROM user WHERE oidc_subject = ?").get(claims.sub) as UserRow | undefined;
-  if (!user && claims.email && claims.email_verified !== false) {
+  if (!user && claims.email && claims.email_verified === true) {
     user = rows.prepare("SELECT * FROM user WHERE email = ? AND oidc_subject IS NULL").get(claims.email) as UserRow | undefined;
     if (user) rows.prepare("UPDATE user SET oidc_subject = ? WHERE id = ?").run(claims.sub, user.id);
   }

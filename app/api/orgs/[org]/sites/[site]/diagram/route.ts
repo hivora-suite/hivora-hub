@@ -21,7 +21,7 @@ export const PUT = (req: NextRequest, { params }: Ctx) =>
     trace.target = `site:${org}/${site}`;
     // Refused before reading: the body is not buffered past the limit (+ JSON escaping margin).
     if (Number(req.headers.get("content-length") ?? 0) > MAX_SCENE_BYTES * 1.5) throw new OrgError(413, "diagram_too_large", "5 MiB at most");
-    const b = await body(req);
+    const b = await body(req, MAX_SCENE_BYTES * 1.5);
     const saved = saveDiagram(db(), await siteId(params), b.scene, b.version, p.user.username);
     trace.details = { version: saved.version, elements: saved.elements };
     return NextResponse.json(saved);

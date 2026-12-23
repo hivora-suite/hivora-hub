@@ -12,7 +12,8 @@ export function clientIp(req: NextRequest): string | null {
     const forwarded = req.headers.get("x-forwarded-for")?.split(",").pop()?.trim();
     if (forwarded) return forwarded;
   }
-  return req.headers.get("x-hub-client-ip") || null;
+  // Without the preload (next dev), the header would be the client's own word: no address then.
+  return (process.env.HIVORA_HUB_CLIENT_IP === "1" && req.headers.get("x-hub-client-ip")) || null;
 }
 
 export interface AuditEntry {

@@ -69,6 +69,12 @@ assert.equal(r.status, 201);
 assert.equal(r.data.mustChangePassword, true);
 r = await admin("POST", "/users/", { username: "bob", role: "viewer", password: "temp-pass-bob-1" });
 assert.equal(r.code, "username_taken");
+r = await admin("POST", "/users/", { username: "mail1", role: "viewer", password: "temp-pass-m-1", email: "m@example.com" });
+await admin("DELETE", `/users/${(await admin("POST", "/users/", { username: "mail3", role: "viewer", password: "temp-pass-m-3" })).data.id}/`);
+const mail1 = r.data.id;
+r = await admin("POST", "/users/", { username: "mail2", role: "viewer", password: "temp-pass-m-2", email: "M@example.com" });
+assert.equal(r.code, "email_taken");
+await admin("DELETE", `/users/${mail1}/`);
 step("admin creates an account with a temporary password");
 
 const me = (await admin("GET", "/auth/me/")).data;
@@ -155,6 +161,19 @@ for (const line of [`device.create:ok:device:hivora/agence-lyon/${dev}`, `device
   assert.ok(trail.includes(line), `audit ${line}`);
 }
 step("organisations, sites and devices: roles enforced, version conflict, secrets sealed and revealed by operators only, all traced");
+
+for (const url of ["http://127.0.0.1:8080/api/health/", "http://169.254.169.254/latest/meta-data/", "http://192.168.1.1/", "http://localhost:8080/", "http://[::1]:8080/", "http://2130706433:8080/", "http://[::ffff:127.0.0.1]:8080/"]) {
+  r = await bob("GET", `/rss/proxy/?url=${encodeURIComponent(url)}`);
+  assert.deepEqual([r.status, /not allowed/.test(r.data.error.message)], [502, true], `internal address refused: ${url}`);
+}
+step("RSS: internal addresses refused");
+r = await client()("POST", "/auth/login/", { username: "bob", password: "bob-own-pass-1", pad: "x".repeat(2 * 1024 * 1024) });
+assert.equal(r.code, "invalid_credentials", "oversized body not read");
+{
+  const h = (await fetch(`${base}/login/`)).headers;
+  assert.ok(h.get("content-security-policy").includes("frame-ancestors 'none'") && h.get("x-frame-options") === "DENY" && h.get("x-content-type-options") === "nosniff");
+}
+step("oversized bodies not read, security headers");
 
 const bobId = r && (await admin("GET", "/users/")).data.find((u) => u.username === "bob").id;
 await admin("PATCH", `/users/${bobId}/`, { disabled: true });
