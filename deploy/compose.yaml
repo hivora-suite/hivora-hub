@@ -1,0 +1,55 @@
+# Hivora Hub with Docker Compose, built from the sources.
+#
+#   HIVORA_HUB_BIND=192.0.2.10 docker compose -f deploy/compose.yaml up -d --build
+#
+# HIVORA_HUB_BIND: this machine's address; the hub listens on it only (port 3000).
+# HIVORA_HUB_ACCESS: lan (default, plain http) or public (behind an HTTPS reverse proxy: secure cookies).
+# Encryption (database SQLCipher AES-256 + HMAC-SHA512, sensitive fields AES-256-GCM, passwords Argon2id):
+#   root key = a file OUTSIDE the data volume and outside shared folders, created once on this machine:
+#     install -d -m 700 /etc/hivora-hub && (umask 077; openssl rand -base64 32 > /etc/hivora-hub/master_key)
+#     chown 1000:1000 /etc/hivora-hub/master_key && chmod 400 /etc/hivora-hub/master_key
+#   (another path: HIVORA_HUB_KEY_FILE=/path/to/key)
+#   Keep a copy of it apart from the backups: without it the data cannot be read, by anyone.
+#   HIVORA_HUB_SEALED=1 (sealed mode): no key file; after each start the hub stays locked until
+#     the passphrase is typed on its web page. Once: docker exec -it hivora-hub hivora-hub init-sealed
+# First start: admin / admin, to change at first login; or a random password:
+#   docker exec hivora-hub hivora-hub bootstrap   (also: reset-admin-password [user], reset-totp [user],
+#   audit-verify, backup, rotate-key; add -it in sealed mode, they ask the passphrase)
+# No self-registration: admins create accounts (Users page). Everything is traced (Journal page).
+# Optional SSO with Hivora Panel: HIVORA_PANEL_OIDC_ISSUER, _CLIENT_ID, _CLIENT_SECRET, HIVORA_HUB_URL.
+name: hivora-hub
+
+services:
+  app:
+    build: ..
+    image: hivora-hub:local
+    container_name: hivora-hub
+    restart: unless-stopped
+    ports:
+      - "${HIVORA_HUB_BIND:?set HIVORA_HUB_BIND to this machine's address}:3000:8080"
+    environment:
+      HIVORA_HUB_ACCESS: "${HIVORA_HUB_ACCESS:-lan}"
+      HIVORA_HUB_SEALED: "${HIVORA_HUB_SEALED:-0}"
+      HIVORA_HUB_URL: "${HIVORA_HUB_URL:-}"
+      HIVORA_PANEL_OIDC_ISSUER: "${HIVORA_PANEL_OIDC_ISSUER:-}"
+      HIVORA_PANEL_OIDC_CLIENT_ID: "${HIVORA_PANEL_OIDC_CLIENT_ID:-}"
+      HIVORA_PANEL_OIDC_CLIENT_SECRET: "${HIVORA_PANEL_OIDC_CLIENT_SECRET:-}"
+    volumes:
+      - data:/opt/hivora-hub/data
+    secrets:
+      - master_key
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+volumes:
+  data:
+
+secrets:
+  master_key:
+    # Sealed mode: any file works here (it is not read); keep the default path or point to /dev/null.
+    file: "${HIVORA_HUB_KEY_FILE:-/etc/hivora-hub/master_key}"
