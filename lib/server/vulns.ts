@@ -1,6 +1,7 @@
 // Vulnerability sources, fetched by the server on the browser's behalf (CORS), each from its
 // fixed host only, and trimmed to what the "Failles" view shows. Nothing is kept server-side:
 // the browser caches the results (Dexie), like the RSS watch.
+import { nvdCve } from "@/lib/vulns/nvd";
 import { download } from "./outbound";
 
 const CERTFR_HOSTS = ["www.cert.cyber.gouv.fr", "cert.cyber.gouv.fr"];
@@ -52,4 +53,45 @@ export async function epss(cves: string[]) {
   if (!ids.length) return [];
   const d = JSON.parse(await download(`https://api.first.org/data/v1/epss?cve=${ids.join(",")}`, { maxBytes: 1024 * 1024, hosts: ["api.first.org"] }));
   return (Array.isArray(d.data) ? d.data : []).map((e: Record<string, string>) => ({ cve: String(e.cve), epss: Number(e.epss), percentile: Number(e.percentile) }));
+}
+
+const NVD_PAGE = 2000; // NVD's maximum
+const NVD_BURST = 5; // requests allowed per 30 s without an API key
+const NVD_WINDOW = 31_000;
+const nvdCalls: number[] = [];
+let nvdQueue: Promise<unknown> = Promise.resolve();
+let nvdWaiting = 0;
+
+/** One NVD request at a time, within its rate limit (per address: shared by all the hub's users). */
+function nvdDownload(url: string): Promise<string> {
+  if (nvdWaiting >= 20) return Promise.reject(new Error("too many NVD requests waiting"));
+  nvdWaiting++;
+  const run = nvdQueue.then(async () => {
+    const wait = nvdCalls.length < NVD_BURST ? 0 : nvdCalls[0] + NVD_WINDOW - Date.now();
+    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+    nvdCalls.push(Date.now());
+    if (nvdCalls.length > NVD_BURST) nvdCalls.shift();
+    return download(url, { maxBytes: 32 * 1024 * 1024, hosts: ["services.nvd.nist.gov"], timeout: 45_000 });
+  });
+  nvdQueue = run.catch(() => {});
+  return run.finally(() => nvdWaiting--);
+}
+
+/** A page of NVD's CVEs, every vendor: `by` "pub" (published) or "mod" (modified) between two dates.
+ *  `rejected`: withdrawn CVEs, to drop from the cache. */
+export async function nvd(by: string, start: string, end: string, page: string) {
+  const [from, to, n] = [Date.parse(start), Date.parse(end), Number(page)];
+  if (!["pub", "mod"].includes(by) || !(from < to) || to - from > 120 * 86_400_000 || !Number.isInteger(n) || n < 0 || n > 200) throw new SourceError("invalid NVD query");
+  const name = by === "pub" ? "pub" : "lastMod";
+  const iso = (t: number) => encodeURIComponent(new Date(t).toISOString());
+  const d = JSON.parse(
+    await nvdDownload(`https://services.nvd.nist.gov/rest/json/cves/2.0?${name}StartDate=${iso(from)}&${name}EndDate=${iso(to)}&resultsPerPage=${NVD_PAGE}&startIndex=${n * NVD_PAGE}`)
+  );
+  if (!Array.isArray(d.vulnerabilities)) throw new Error("unexpected NVD answer");
+  const cves = d.vulnerabilities.map((v: { cve?: Record<string, unknown> }) => v.cve ?? {});
+  return {
+    pages: Math.ceil((Number(d.totalResults) || 0) / NVD_PAGE),
+    cves: cves.map(nvdCve).filter(Boolean),
+    rejected: cves.filter((c: Record<string, unknown>) => c.vulnStatus === "Rejected").map((c: Record<string, unknown>) => String(c.id)),
+  };
 }

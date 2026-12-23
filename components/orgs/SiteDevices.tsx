@@ -44,11 +44,11 @@ const EMPTY: Form = { name: "", role: "switch", vendor: "", model: "", serial: "
 
 /** CVEs per device (vendor, then product and version: lib/vulns/versions.ts), from the "Failles" cache of this browser. */
 function useVendorCves() {
-  const { advisories, kev, epss, load } = useVulns();
+  const { advisories, kev, epss, nvd, load } = useVulns();
   useEffect(() => {
     if (!advisories.length) load();
   }, [advisories.length, load]);
-  const rows = useMemo(() => cveRows(advisories, kev, epss), [advisories, kev, epss]);
+  const rows = useMemo(() => cveRows(advisories, kev, epss, Date.now(), [], nvd), [advisories, kev, epss, nvd]);
   const vendors = useMemo(() => vendorCounts(rows).map(([v]) => v), [rows]);
   // One count per vendor + model + version: a site's 40 identical switches cost one pass over the CVEs.
   const cache = useMemo(() => new Map<string, { hit: number; check: number; exploited: number }>(), [rows]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -126,7 +126,7 @@ export function SiteDevices({ path, canEdit, onChange }: { path: string; canEdit
   };
 
   const showCves = (d: Device) => {
-    setFilter({ device: { name: d.name, vendor: d.vendor, model: d.model, osVersion: d.osVersion }, vendors: [], watched: false, fleet: false, q: "", days: null });
+    setFilter({ essential: false, device: { name: d.name, vendor: d.vendor, model: d.model, osVersion: d.osVersion }, vendors: [], watched: false, fleet: false, q: "", days: null });
     router.push("/veille#failles");
   };
 

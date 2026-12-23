@@ -2,7 +2,7 @@ import { Dexie } from "dexie";
 import type { Asset } from "@/types/asset";
 import type { Feed, Article, RssRule } from "@/types/feed";
 import type { Diagram, DiagramVersion } from "@/types/diagram";
-import type { Advisory, EpssScore } from "@/types/vuln";
+import type { Advisory, EpssScore, NvdCve } from "@/types/vuln";
 
 // The CERT-FR moved to cert.cyber.gouv.fr (the old host redirects): v3 rewrites saved feeds.
 const CERT_HOST = "https://www.cert.cyber.gouv.fr";
@@ -18,6 +18,7 @@ export class HivoraHubDB extends Dexie {
   prefs!: Dexie.Table<{ key: string; value: unknown }, string>;
   advisories!: Dexie.Table<Advisory, string>;
   epss!: Dexie.Table<EpssScore, string>;
+  nvd!: Dexie.Table<NvdCve, string>;
 
   constructor() {
     super("HivoraHubDB");
@@ -53,6 +54,9 @@ export class HivoraHubDB extends Dexie {
             f.url = f.url.replace("://www.cert.ssi.gouv.fr/", "://www.cert.cyber.gouv.fr/");
           })
       );
+
+    // v4: every CVE published lately (NVD).
+    this.version(4).stores({ nvd: "cve, published" });
 
     // Hooks for updatedAt
     this.feeds.hook("creating", (_primKey, obj) => {

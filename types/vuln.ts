@@ -27,3 +27,12 @@ export interface EpssScore {
   percentile: number;
   fetchedAt: number;
 }
+
+/** A CVE of the NVD (NIST), whatever its vendor. */
+export interface NvdCve {
+  cve: string;
+  published: string; // ISO, UTC
+  summary: string; // English, as published
+  cvss: number | null; // base score, 0..10
+  systems: { vendor: string; product: string; description: string; ranges?: { all?: boolean; branch?: string; ge?: string; lt?: string; le?: string }[] }[];
+}

@@ -119,6 +119,7 @@ export interface System {
   vendor: string;
   product: string;
   description: string;
+  ranges?: Range[]; // already read (NVD); else from the description (CERT-FR)
 }
 
 /** Software names this device runs, from the table above; [] when unknown. */
@@ -144,7 +145,7 @@ export function verdict(g: Gear, systems: System[]): Verdict {
   if (!v) return "check";
   let readable = true;
   for (const s of mine) {
-    const ranges = parseRanges(s.description);
+    const ranges = s.ranges ?? parseRanges(s.description);
     if (!ranges) readable = false;
     else if (ranges.some((r) => inRange(v, r))) return "hit";
   }

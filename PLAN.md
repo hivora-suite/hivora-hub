@@ -4,7 +4,7 @@
 
 ---
 
-## 1. État actuel (graphify)
+## 1. État actuel
 
 **307 nœuds, 531 arêtes, 16 communautés**
 
@@ -243,15 +243,16 @@ hivora-hub/
 
 ### Failles (fait le 2026-12-18)
 - Onglet **Failles** de la Veille (`/veille#failles`) et bloc **Failles** de l'accueil : une ligne par CVE.
-- Sources : avis et alertes CERT-FR (version JSON de chaque article des flux, nouveau domaine `cert.cyber.gouv.fr`), CISA KEV (exploitées, rançongiciels ; entrées des 90 derniers jours même sans avis), FIRST EPSS (probabilité d'exploitation).
-- Filtres partagés entre l'accueil et la Veille : éditeur (menu **Technologies** : recherche, cases à cocher, étoile ; « Tous les éditeurs » = aucun filtre d'éditeur, compté sur la période), « Mes technos » (étoile, mémorisé), « Mon parc » (éditeurs des équipements, **actif par défaut** dès qu'il y a des équipements, jusqu'à un changement manuel), exploitées, alertes CERT-FR, « Dans l'actu », période, recherche (CVE, éditeur, produit, référence, titre d'article). Une phrase sous les filtres dit ce qui est listé.
+- **Toutes les CVE** (2026-12-23) : le NVD (NIST, `services.nvd.nist.gov`) donne chaque CVE publiée, tous éditeurs, sans mot-clé (rien de l'inventaire ne sort). 30 jours au premier chargement (environ 22 000 CVE, plus récentes d'abord), puis au plus toutes les heures ce qui a changé ; 90 jours gardés dans le navigateur (Dexie v4, table `nvd`). Éditeurs, produits, plages de versions (`lib/vulns/nvd.ts` ; illisible = « à vérifier »), CVSS, description anglaise. Le serveur respecte la limite du NVD sans clé (5 requêtes par 30 s, partagée entre les utilisateurs). EPSS de toutes une fois par jour.
+- **Essentiel** (2026-12-23, affichage par défaut, 7 jours) : critiques (CVSS 9 et plus, ou pas encore notées, sauf noyau Linux) de « Mes technos », graves (7 et plus) du parc, et de tout éditeur les exploitées (KEV), en alerte CERT-FR ou dans l'actu. « Mes technos » est prérempli (`KNOWN_TECHS`, sans Google : trop de volume) et se règle à l'étoile. « Tout » montre l'ensemble ; une recherche porte toujours sur tout.
+- Autres sources : avis et alertes CERT-FR (version JSON de chaque article des flux, nouveau domaine `cert.cyber.gouv.fr`), CISA KEV (exploitées, rançongiciels ; entrées des 90 derniers jours même sans avis), FIRST EPSS (probabilité d'exploitation).
+- Filtres partagés entre l'accueil et la Veille : éditeur (menu **Technologies** : recherche, cases à cocher, étoile ; « Tout » = aucun filtre d'éditeur), « Mes technos » (étoile, mémorisé), « Mon parc » (éditeurs des équipements, jamais actif d'office depuis le 2026-12-23), exploitées, alertes CERT-FR, « Dans l'actu », période, recherche (CVE, éditeur, produit, référence, titre d'article). Une phrase sous les filtres dit ce qui est listé.
 - **Actu** : les 500 derniers articles des flux (hors avis CERT-FR eux-mêmes) sont parcourus pour les identifiants CVE ; chaque CVE affiche les liens vers les articles qui la citent, et une CVE citée seulement dans l'actu est listée (datée par l'article, titre à la place des technologies, score EPSS récupéré).
-- Dates : **sortie** = première date connue (premier avis CERT-FR, ajout KEV, premier article ; pas la date officielle de publication, non récupérée) ; **dernière activité** = la plus récente des mêmes, sur laquelle porte la période.
-- Tris (menu aussi sur l'accueil) : **plus récentes** par défaut (date de sortie, puis priorité) ; **priorité** = touche mon parc > exploitée (KEV) > alerte CERT-FR > rançongiciel > dans l'actu > EPSS, divisée par deux tous les 7 jours de dernière activité ; dans l'actu (nombre d'articles puis le plus récent) ; EPSS.
+- Dates : **sortie** = première date connue (premier avis CERT-FR, ajout KEV, premier article, publication au NVD) ; **dernière activité** = la plus récente des mêmes, sur laquelle porte la période.
+- Tris (menu aussi sur l'accueil) : **plus récentes** par défaut (date de sortie, puis priorité) ; **priorité** = touche mon parc > exploitée (KEV) > alerte CERT-FR > rançongiciel > dans l'actu > CVSS et EPSS, divisée par deux tous les 7 jours de dernière activité ; dans l'actu (nombre d'articles puis le plus récent) ; CVSS ; EPSS.
 - Limite : le CERT-FR attribue les produits à l'avis entier, pas à chaque CVE ; une CVE hérite donc de tous les produits de son avis.
 - **Croisement par produit et version** (2026-12-20, `lib/vulns/versions.ts`) : pour chaque équipement (éditeur, modèle, version du logiciel) et chaque CVE de son éditeur, verdict **concernée** (la version est dans une plage lue dans la description CERT-FR du produit : « 7.4.x antérieures à 7.4.5 », « 17.9.1 à 17.9.4 », « antérieures ou égales à », « postérieures ou égales à … et antérieures à … », « 6.4 toutes versions », versions `-h1`, `21.4R3-S5`), **non concernée** (produit connu et version hors de toutes les plages : plus comptée) ou **à vérifier** (pas de version, plage illisible, produit incertain, CVE connue par KEV ou l'actu seulement). Règle : dans le doute, « à vérifier », jamais « non concernée ». Modèle → logiciel des avis par une petite table (FortiGate → FortiOS, Catalyst → IOS XE, PA → PAN-OS, EX/SRX → Junos…), sinon le modèle lui-même. `GET /api/devices/vendors` regroupe par éditeur, modèle et version (500 groupes au plus). Colonne Failles : « N concernées · M à vérifier », clic → veille filtrée sur l'équipement ; badge des failles : « N équip. » (concernés) ou « N à vérifier ». Test : `scripts/check-versions.mjs`. Limite : la plage d'un avis vaut pour toutes ses CVE.
 - **Modification groupée** des équipements (2026-12-20) : cases à cocher dans l'onglet Équipements, « Modifier la sélection » (version, éditeur, modèle, statut, rôle : seuls les champs cochés), un `PATCH` par équipement (chacun tracé), échecs listés et laissés sélectionnés.
-- Pas de CVSS (non fourni par le CERT-FR ; NVD limitée sans clé). Au lot B : croiser les produits touchés avec les équipements des sites.
 
 ### Schémas : enregistrement automatique et historique (fait le 2026-12-23)
 - L'éditeur enregistre seul : 3 s après la dernière modification, au plus une fois toutes les 15 s (chaque enregistrement envoie la scène entière et écrit une entrée au journal), et aussi sur Ctrl+S, au changement d'onglet et à la fermeture. Les enregistrements passent un par un ; un conflit de version arrête l'enregistrement automatique (bouton Recharger).
@@ -280,4 +281,4 @@ Les fondations (DA, UI, config, Docker) sont **prêtes**. Le graphe confirme que
 
 ---
 
-*Généré via graphify + discussion utilisateur. Mis à jour à chaque lot.*
+*Mis à jour à chaque lot.*

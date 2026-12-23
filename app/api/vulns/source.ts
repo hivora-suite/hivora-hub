@@ -1,4 +1,4 @@
-// Shared by the three source routes (certfr, kev, epss).
+// Shared by the source routes (certfr, kev, epss, nvd).
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
 import { audit } from "@/lib/server/audit";

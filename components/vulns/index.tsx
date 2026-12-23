@@ -12,7 +12,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Input, Select } from "@/components/ui/input";
 import { Table, TBody, TEmpty, THead, Td, Th, Tr } from "@/components/ui/table";
 import { cn } from "@/lib/utils";
-import { certfrRef, concerns, cveRows, filterRows, fleetDevices, sameVendor, vendorCounts, type CveRow, type FleetVendor, type NewsItem, type Sort, type VulnFilter } from "@/lib/vulns/rows";
+import { certfrRef, concerns, cveRows, filterRows, fleetDevices, sameTech, sameVendor, vendorCounts, type CveRow, type FleetVendor, type NewsItem, type Sort, type VulnFilter } from "@/lib/vulns/rows";
 import { useRss } from "@/hooks/useRss";
 import { useVulns } from "@/hooks/useVulns";
 
@@ -26,12 +26,13 @@ const SORTS: [Sort, string][] = [
   ["priority", "Priorité"],
   ["recent", "Plus récentes"],
   ["news", "Dans l'actu"],
+  ["cvss", "Score CVSS"],
   ["epss", "Score EPSS"],
 ];
 
 /** Rows of the cache, before and after the shared filter. */
 export function useVulnRows() {
-  const { advisories, kev, epss, watch, fleet, filter } = useVulns();
+  const { advisories, kev, epss, nvd, watch, fleet, filter } = useVulns();
   const articles = useRss((s) => s.articles);
   const feeds = useRss((s) => s.feeds);
   // The watch's articles (the 500 latest), CERT-FR advisories aside: they are the advisories themselves.
@@ -41,9 +42,9 @@ export function useVulnRows() {
       .filter((a) => !certfrRef(a.link))
       .map((a) => ({ title: a.title, link: a.link, source: source.get(a.feedId) ?? "", date: a.isoDate, text: `${a.title} ${a.contentSnippet ?? ""} ${a.content ?? ""}` }));
   }, [articles, feeds]);
-  const all = useMemo(() => cveRows(advisories, kev, epss, Date.now(), news), [advisories, kev, epss, news]);
+  const all = useMemo(() => cveRows(advisories, kev, epss, Date.now(), news, nvd), [advisories, kev, epss, news, nvd]);
   // Technology counts within the period, so chips match what the list can show.
-  const inPeriod = useMemo(() => filterRows(all, { ...filter, q: "", vendors: [], watched: false, fleet: false, alerts: false, kev: false, news: false }, watch), [all, filter, watch]);
+  const inPeriod = useMemo(() => filterRows(all, { ...filter, essential: false, q: "", vendors: [], watched: false, fleet: false, alerts: false, kev: false, news: false }, watch), [all, filter, watch]);
   const rows = useMemo(() => filterRows(all, filter, watch, Date.now(), fleet), [all, filter, watch, fleet]);
   return { all, inPeriod, rows, vendors: useMemo(() => vendorCounts(inPeriod), [inPeriod]) };
 }
@@ -108,8 +109,8 @@ function TechMenu({ vendors, has, toggle, watched, toggleWatch, clear }: { vendo
 export function VulnFilters({ vendors, compact }: { vendors: [string, number][]; compact?: boolean }) {
   const { filter, setFilter, watch, toggleWatch, fleet } = useVulns();
   const has = (v: string) => filter.vendors.some((x) => x.toLowerCase() === v.toLowerCase());
-  const watched = (v: string) => watch.some((x) => x.toLowerCase() === v.toLowerCase());
-  const toggleVendor = (v: string) => setFilter({ watched: false, fleet: false, device: null, vendors: has(v) ? filter.vendors.filter((x) => x.toLowerCase() !== v.toLowerCase()) : [...filter.vendors, v] });
+  const watched = (v: string) => watch.some((x) => sameTech(x, v));
+  const toggleVendor = (v: string) => setFilter({ essential: false, watched: false, fleet: false, device: null, vendors: has(v) ? filter.vendors.filter((x) => x.toLowerCase() !== v.toLowerCase()) : [...filter.vendors, v] });
 
   return (
     <div className="grid gap-2">
@@ -138,23 +139,26 @@ export function VulnFilters({ vendors, compact }: { vendors: [string, number][];
         </Select>
       </div>
       <div className="flex flex-wrap items-center gap-1" role="group" aria-label="Technologies">
-        <Chip on={!filter.vendors.length && !filter.watched && !filter.fleet && !filter.device} onClick={() => setFilter({ vendors: [], watched: false, fleet: false, device: null })}>
-          Tous les éditeurs
+        <Chip on={filter.essential} onClick={() => setFilter({ essential: true, vendors: [], watched: false, fleet: false, device: null })} title="Failles critiques (CVSS 9 et plus) de mes technos, graves (7 et plus) de mon parc, et toutes celles exploitées, en alerte CERT-FR ou dans l'actu">
+          Essentiel
         </Chip>
-        <Chip on={filter.watched} onClick={() => setFilter({ watched: !filter.watched, vendors: [], fleet: false, device: null })} title={watch.length ? watch.join(", ") : "Ajoutez des technologies avec l'étoile"}>
+        <Chip on={!filter.essential && !filter.vendors.length && !filter.watched && !filter.fleet && !filter.device} onClick={() => setFilter({ vendors: [], essential: false, watched: false, fleet: false, device: null })}>
+          Tout
+        </Chip>
+        <Chip on={filter.watched} onClick={() => setFilter({ essential: filter.watched, watched: !filter.watched, vendors: [], fleet: false, device: null })} title={watch.length ? watch.join(", ") : "Ajoutez des technologies avec l'étoile"}>
           <Star className="size-3" /> Mes technos{watch.length ? ` (${watch.length})` : ""}
         </Chip>
         {fleet.length > 0 && (
-          <Chip on={filter.fleet} onClick={() => setFilter({ fleet: !filter.fleet, vendors: [], watched: false, device: null })} title={`Éditeurs de vos équipements : ${[...new Set(fleet.map((f) => f.vendor))].join(", ")} (selon produit et version quand ils sont renseignés)`}>
+          <Chip on={filter.fleet} onClick={() => setFilter({ essential: filter.fleet, fleet: !filter.fleet, vendors: [], watched: false, device: null })} title={`Éditeurs de vos équipements : ${[...new Set(fleet.map((f) => f.vendor))].join(", ")} (selon produit et version quand ils sont renseignés)`}>
             <Server className="size-3" /> Mon parc
           </Chip>
         )}
         {filter.device && (
-          <Chip on onClick={() => setFilter({ device: null })} title="Retirer ce filtre">
+          <Chip on onClick={() => setFilter({ essential: true, device: null })} title="Retirer ce filtre">
             <Server className="size-3" /> {filter.device.name} ×
           </Chip>
         )}
-        <TechMenu vendors={vendors} has={has} toggle={toggleVendor} watched={watched} toggleWatch={toggleWatch} clear={() => setFilter({ vendors: [] })} />
+        <TechMenu vendors={vendors} has={has} toggle={toggleVendor} watched={watched} toggleWatch={toggleWatch} clear={() => setFilter({ essential: true, vendors: [] })} />
         <span className="mx-1 h-4 w-px bg-foreground/15" aria-hidden />
         <Chip on={filter.kev} onClick={() => setFilter({ kev: !filter.kev })} title="Exploitées activement (catalogue CISA KEV)">
           Exploitées
@@ -172,7 +176,7 @@ export function VulnFilters({ vendors, compact }: { vendors: [string, number][];
 
 /** The active filter in words ("mon parc, exploitées"). */
 function describe(f: VulnFilter) {
-  const scope = f.device ? `l'équipement ${f.device.name}` : f.fleet ? "mon parc" : f.watched ? "mes technos" : f.vendors.length ? f.vendors.join(", ") : "tous les éditeurs";
+  const scope = f.essential ? (f.q ? "toutes les failles" : "l'essentiel : critiques de mes technos, exploitées, en alerte ou dans l'actu") : f.device ? `l'équipement ${f.device.name}` : f.fleet ? "mon parc" : f.watched ? "mes technos" : f.vendors.length ? f.vendors.join(", ") : "tous les éditeurs";
   return [scope, f.kev && "exploitées", f.alerts && "alertes CERT-FR", f.news && "dans l'actu", f.q && `« ${f.q} »`].filter(Boolean).join(", ");
 }
 
@@ -211,7 +215,7 @@ const tech = (r: CveRow) => [...r.vendors.slice(0, 2), ...(r.vendors.length > 2 
 
 /** The full list (Veille, "Failles" tab): filters, then the table, 200 rows at a time. */
 export function VulnTable() {
-  const { syncing, error, advisories, fleet, filter } = useVulns();
+  const { syncing, error, nvdSync, nvdError, nvd, fleet, filter } = useVulns();
   const { rows, vendors } = useVulnRows();
   const [limit, setLimit] = useState(200);
 
@@ -219,11 +223,13 @@ export function VulnTable() {
     <div className="flex min-h-0 flex-1 flex-col gap-3">
       <VulnFilters vendors={vendors} />
       <p className="flex items-center gap-2 text-xs text-muted-foreground">
-        {syncing && <Loader2 className="size-3 animate-spin" />}
+        {(syncing || nvdSync) && <Loader2 className="size-3 shrink-0 animate-spin" />}
+        {nvdSync && <span className="shrink-0 tabular-nums">{nvdSync}</span>}
         <span>
-          <strong className="font-medium text-foreground">{rows.length} CVE</strong> · {describe(filter)} · {filter.days ? `${filter.days} derniers jours` : "toute période"}. Une CVE est listée si le CERT-FR la cite ({advisories.length} avis et alertes), si elle est exploitée (CISA KEV, ajouts des 90 derniers jours) ou si un article de vos flux la mentionne.
+          <strong className="font-medium text-foreground">{rows.length} CVE</strong> · {describe(filter)} · {filter.days ? `${filter.days} derniers jours` : "toute période"}. « Tout » affiche les {nvd.length.toLocaleString("fr-FR")} CVE du NVD, tous éditeurs. L&apos;étoile du menu Technologies choisit « Mes technos ».
         </span>
         {error && <span className="text-danger">· {error}</span>}
+        {nvdError && <span className="text-danger">· {nvdError}</span>}
       </p>
       <Table frameClassName="min-h-0 flex-1">
         <THead className="sticky top-0 z-10 bg-muted">
@@ -231,14 +237,15 @@ export function VulnTable() {
             <Th>CVE</Th>
             <Th>Technologies</Th>
             <Th>Risques</Th>
+            <Th numeric title="Gravité de 0 à 10 (score de base, NVD)">CVSS</Th>
             <Th numeric title="Probabilité d'exploitation sous 30 jours (FIRST EPSS)">EPSS</Th>
             <Th>Sources</Th>
-            <Th title="Première date connue : avis CERT-FR, ajout CISA KEV ou article">Sortie</Th>
-            <Th title="Dernier avis, ajout KEV ou article">Dernière activité</Th>
+            <Th title="Première date connue : publication (NVD), avis CERT-FR, ajout CISA KEV ou article">Sortie</Th>
+            <Th title="Publication, dernier avis, ajout KEV ou article">Dernière activité</Th>
           </Tr>
         </THead>
         <TBody>
-          {rows.length === 0 && <TEmpty colSpan={7}>{syncing ? "Chargement des failles…" : "Aucune faille pour ces filtres."}</TEmpty>}
+          {rows.length === 0 && <TEmpty colSpan={8}>{syncing || nvdSync ? "Chargement des failles…" : "Aucune faille pour ces filtres."}</TEmpty>}
           {rows.slice(0, limit).map((r) => (
             <Tr key={r.cve}>
               <Td className="whitespace-nowrap">
@@ -249,15 +256,16 @@ export function VulnTable() {
               </Td>
               <Td className="max-w-xs">
                 <div className={cn("truncate", tech(r) ? "font-medium" : "text-muted-foreground")} title={tech(r) ? undefined : r.news[0]?.title}>
-                  {tech(r) || r.news[0]?.title || "—"}
+                  {tech(r) || r.news[0]?.title || (r.summary ? "Éditeur non précisé" : "—")}
                 </div>
                 <div className="truncate text-xs text-muted-foreground" title={r.products.join(", ")}>
                   {r.products.slice(0, 3).join(", ")}
                 </div>
               </Td>
-              <Td className="max-w-xs truncate text-xs text-muted-foreground" title={r.risks.join(" · ")}>
-                {r.risks.slice(0, 2).join(" · ") || "—"}
+              <Td className="max-w-xs truncate text-xs text-muted-foreground" title={[r.risks.join(" · "), r.summary].filter(Boolean).join("\n")}>
+                {r.risks.slice(0, 2).join(" · ") || r.summary || "—"}
               </Td>
+              <Td numeric className={cn("whitespace-nowrap text-xs", (r.cvss ?? 0) >= 9 && "font-semibold text-danger")}>{r.cvss?.toFixed(1) ?? "—"}</Td>
               <Td numeric className={cn("whitespace-nowrap text-xs", (r.epss ?? 0) >= 0.1 && "font-semibold text-danger")}>
                 {pct(r.epss)}
               </Td>
@@ -268,6 +276,11 @@ export function VulnTable() {
                   </a>
                 ))}
                 {r.advisories.length > 2 && <span className="text-muted-foreground">+{r.advisories.length - 2}</span>}
+                {r.summary && (
+                  <a href={`https://nvd.nist.gov/vuln/detail/${r.cve}`} target="_blank" rel="noopener noreferrer" className="block text-muted-foreground hover:text-foreground hover:underline">
+                    NVD
+                  </a>
+                )}
                 {r.kev && !r.advisories.length && <span className="text-muted-foreground">CISA KEV</span>}
                 {r.news.slice(0, 2).map((n) => (
                   <a key={n.link} href={n.link} target="_blank" rel="noopener noreferrer" className="flex max-w-[16rem] items-center gap-1 text-muted-foreground hover:text-foreground hover:underline" title={`${n.source} : ${n.title}`}>
@@ -296,10 +309,11 @@ export function VulnTable() {
 
 /** Home page: the most pressing CVEs for the current filter, filterable in place. */
 export function VulnWidget() {
-  const { syncing, filter, fleet } = useVulns();
-  const { rows, inPeriod, vendors } = useVulnRows();
-  const exploited = inPeriod.filter((r) => r.kev).length;
-  const alerts = inPeriod.filter((r) => r.alert).length;
+  const { syncing: busy, nvdSync, filter, fleet } = useVulns();
+  const syncing = busy || !!nvdSync;
+  const { rows, vendors } = useVulnRows();
+  const exploited = rows.filter((r) => r.kev).length;
+  const alerts = rows.filter((r) => r.alert).length;
   const period = PERIODS.find(([d]) => d === filter.days)?.[1].toLowerCase() ?? "";
 
   return (
@@ -310,7 +324,7 @@ export function VulnWidget() {
           {syncing && <Loader2 className="size-4 animate-spin text-muted-foreground" aria-label="Mise à jour" />}
         </CardTitle>
         <p className="text-xs text-muted-foreground">
-          {inPeriod.length} CVE{period && ` · ${period}`} · <span className={exploited ? "font-semibold text-danger" : ""}>{exploited} exploitée{exploited > 1 ? "s" : ""}</span> · {alerts} en alerte
+          {rows.length} CVE{period && ` · ${period}`} · <span className={exploited ? "font-semibold text-danger" : ""}>{exploited} exploitée{exploited > 1 ? "s" : ""}</span> · {alerts} en alerte
         </p>
         <Link href="/veille#failles" className="flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
           Toutes les failles <ArrowRight className="size-4" />
@@ -323,7 +337,7 @@ export function VulnWidget() {
           {rows.slice(0, 6).map((r) => (
             <li key={r.cve} className="flex flex-wrap items-center gap-x-3 gap-y-1 py-2 text-sm">
               <CveLink cve={r.cve} />
-              <span className="min-w-0 flex-1 truncate">{tech(r) || r.advisories[0]?.title || "—"}</span>
+              <span className="min-w-0 flex-1 truncate">{tech(r) || r.advisories[0]?.title || r.summary || "—"}</span>
               <Flags r={r} fleet={fleet} />
               {r.news[0] && (
                 <a href={r.news[0].link} target="_blank" rel="noopener noreferrer" className="text-muted-foreground hover:text-foreground" title={`${r.news.length} article${r.news.length > 1 ? "s" : ""} : ${r.news[0].source} : ${r.news[0].title}`}>
@@ -332,6 +346,9 @@ export function VulnWidget() {
               )}
               <span className="text-xs tabular-nums text-muted-foreground" title="Sortie : première date connue">
                 {day(r.first)}
+              </span>
+              <span className={cn("w-8 text-right text-xs tabular-nums", (r.cvss ?? 0) >= 9 ? "font-semibold text-danger" : "text-muted-foreground")} title="Score CVSS">
+                {r.cvss?.toFixed(1) ?? "—"}
               </span>
               <span className={cn("w-14 text-right text-xs tabular-nums", (r.epss ?? 0) >= 0.1 ? "font-semibold text-danger" : "text-muted-foreground")} title="Score EPSS">
                 {pct(r.epss)}
